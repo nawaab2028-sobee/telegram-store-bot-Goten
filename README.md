@@ -1,11 +1,2 @@
-#  Telegram VIP Payment Bot Manuals & Auto Approval.
-
-
-
-# Made By: Smarty MS(Tg: @NawaabContactBot ).
-
-# Deploy Steps(Deploy Anywhere)!
-# Edit Config.py
-# Build Command: pip install -r requirements.txt
-# Start Command: python bot.py
-
+f
+or: ghost wala jo hai na for @Goten4x ye iska bot
