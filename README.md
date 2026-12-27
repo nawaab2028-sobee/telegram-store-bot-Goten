@@ -1,2 +1,1 @@
-f
-or: ghost wala jo hai na for @Goten4x ye iska bot
+for: Stark wala jo hai na @Starkx3000 okay!
