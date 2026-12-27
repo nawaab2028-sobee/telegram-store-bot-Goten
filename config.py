@@ -57,13 +57,13 @@ except ValueError:
 # UPI_ID here is only the FIRST-RUN default. The owner can change it any time
 # from Telegram with:  /Nupi new@upi   (stored in MongoDB, no restart needed).
 
-UPI_ID: str = os.environ.get("UPI_ID", "paytmqr2810050501011wi0akzybge1@paytm")
+UPI_ID: str = os.environ.get("UPI_ID", "divyeshchudasma0272@okicici")
 
 # --- Display Settings ---
 
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
-BOT_NAME: str = os.environ.get("BOT_NAME", "Quizon Payment Bot")
-SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@Quizon_Official_BOT")
+BOT_NAME: str = os.environ.get("BOT_NAME", "Angel Selling Bot")
+SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@Angel_Selling_Agent")
 
 # --- Auto payment verification (BharatPe merchant API) ---
 # Leave the three BHARATPE_* values empty to run in manual-approval-only mode.
@@ -85,7 +85,7 @@ AUTO_VERIFY_POLL_INTERVAL: int = max(1, _int("AUTO_VERIFY_POLL_INTERVAL", 5)) # 
 
 # --- Database (MongoDB Atlas) ---
 
-MONGODB_URI: str = os.environ.get("MONGODB_URI", "mongodb+srv://carrombro24_db_user:AZnHu0m7avHJYhCG@cluster0.nwpqhjf.mongodb.net/?appName=Cluster0") or os.environ.get("DATABASE_URL", "")
+MONGODB_URI: str = os.environ.get("MONGODB_URI", "mongodb+srv://sandeepsharma786:9WG3UrKAa0jRr7oN@cluster0.xz78w44.mongodb.net/") or os.environ.get("DATABASE_URL", "")
 if not MONGODB_URI:
     print("ERROR: MONGODB_URI is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
