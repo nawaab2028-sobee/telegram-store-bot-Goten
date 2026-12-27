@@ -94,12 +94,12 @@ def auto_verify_line(order: dict) -> str:
 def welcome_text() -> str:
     return (
         "╭━🔵🔵🔵🔵🔵🔵🔵🔵━╮\n"
-        "✨ " + mb("WELCOME TO OUR STORE") + " ✨\n"
+        "✨ " + mb("WELCOME TO ANGEL SELLING BOT") + " ✨\n"
         "╰━🔵🔵🔵🔵🔵🔵🔵🔵━╯\n\n"
 
         + mb("Your trusted destination for a smooth and convenient shopping experience.") + "\n\n"
 
-        + "🛍️ " + mb("EXPLORE OUR COLLECTION") + "\n"
+        + "🛍️ " + mb("EXPLORE OUR PRODUCTS") + "\n"
         + "💳 " + mb("SIMPLE & SECURE PAYMENTS") + "\n"
         + "⚡ " + mb("QUICK ORDER PROCESSING") + "\n"
         + "🤖 " + mb("Automatic Payment Process By Ai") + "\n"
@@ -111,7 +111,7 @@ def welcome_text() -> str:
         + "✈️ " + "Channel Link Will be add Here.\n\n"
 
         + "🎬 " + mb("DEMO PREVIEW") + " ⤵️\n"
-        + "✈️ " + "Channel Link Will be add Here.\n\n"
+        + "✈️ " + "https://t.me/Backup_And_Seller_IDS\n\n"
 
         + "🔵🔵🔵🔵🔵🔵🔵🔵🔵🔵\n\n"
 
