@@ -63,7 +63,7 @@ UPI_ID: str = os.environ.get("UPI_ID", "divyeshchudasma0272@okicici")
 
 CURRENCY_SYMBOL: str = os.environ.get("CURRENCY_SYMBOL", "₹")
 BOT_NAME: str = os.environ.get("BOT_NAME", "Angel Selling Bot")
-SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@Angel_Selling_Agent")
+SUPPORT_USERNAME: str = os.environ.get("SUPPORT_USERNAME", "@RENH4Xx")
 
 # --- Auto payment verification (BharatPe merchant API) ---
 # Leave the three BHARATPE_* values empty to run in manual-approval-only mode.
