@@ -85,7 +85,7 @@ AUTO_VERIFY_POLL_INTERVAL: int = max(1, _int("AUTO_VERIFY_POLL_INTERVAL", 5)) # 
 
 # --- Database (MongoDB Atlas) ---
 
-MONGODB_URI: str = os.environ.get("MONGODB_URI", "mongodb+srv://sandeepsharma786:9WG3UrKAa0jRr7oN@cluster0.xz78w44.mongodb.net/") or os.environ.get("DATABASE_URL", "")
+MONGODB_URI: str = os.environ.get("MONGODB_URI", "") or os.environ.get("DATABASE_URL", "")
 if not MONGODB_URI:
     print("ERROR: MONGODB_URI is not set. Set it as an environment variable or in config.env.")
     sys.exit(1)
