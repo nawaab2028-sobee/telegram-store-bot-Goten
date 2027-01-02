@@ -111,6 +111,20 @@ async def _approve(bot, chat_id: int, user_id: int):
     return False, error
 
 
+async def _notify_accepted(bot, chat_id: int, user_id: int) -> None:
+    """Tell a waiting user that the owner accepted him (only once per request)."""
+    pending = await models.pop_join_request(chat_id, user_id)
+    if not pending:
+        return
+    kind = rewards.kind_word(pending.get("type")).lower()
+    await delivery.safe_send(          # never raises (the user may not have started the bot)
+        bot, user_id,
+        "🎉 <b>Successfully Accepted!</b>\n\n"
+        "Your join request was approved by the owner ✅\n\n"
+        f"🔍 Search this {kind}: <b>{texts.esc(pending.get('title'))}</b>\n"
+        "and Enjoy! 🎊")
+
+
 async def _close_links(bot, chat_id: int, user_id: int) -> None:
     """The buyer is in: revoke his personal link(s) of this chat."""
     for record in await models.get_open_join_links(chat_id, user_id):
@@ -129,10 +143,12 @@ async def join_request(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     if not await is_enabled():        # OFF: leave it pending, the owner decides
+        await models.save_join_request(chat.id, user.id, chat.title, chat.type)
         if record:
             await _ask_owner(bot, request, record)
         return
 
+    await models.pop_join_request(chat.id, user.id)    # the welcome below already says "accepted"
     await _welcome(bot, request)
     ok, error = await _approve(bot, chat.id, user.id)
     if ok:
@@ -197,11 +213,13 @@ async def request_decision_callback(update: Update, context: ContextTypes.DEFAUL
         ok, error = await _approve(context.bot, chat_id, user_id)
         if ok:
             await _close_links(context.bot, chat_id, user_id)
+            await _notify_accepted(context.bot, chat_id, user_id)
         result = "✅ Approved."
     else:
         try:
             await context.bot.decline_chat_join_request(chat_id, user_id)
             ok, error = True, None
+            await models.pop_join_request(chat_id, user_id)
         except TelegramError as exc:
             ok, error = False, exc
         result = "❌ Declined."
@@ -226,6 +244,7 @@ async def member_joined(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     chat_id, user_id = change.chat.id, new.user.id
     await _close_links(context.bot, chat_id, user_id)
+    await _notify_accepted(context.bot, chat_id, user_id)     # approved inside Telegram
 
     link = change.invite_link.invite_link if change.invite_link else None
     record = await models.get_join_link(link) if link else None
