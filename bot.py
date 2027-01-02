@@ -11,6 +11,8 @@ from telegram.error import TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
+    ChatJoinRequestHandler,
+    ChatMemberHandler,
     CommandHandler,
     MessageHandler,
     TypeHandler,
@@ -27,6 +29,7 @@ from keep_alive import keep_alive
 
 from handlers import admin, broadcast, browse, cart, orders, router, start
 from handlers import coupon as coupon_h
+from handlers import join, reward
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 
@@ -74,7 +77,8 @@ async def post_init(application: Application) -> None:
                 BotCommand("adminhelp", "Owner commands"),
                 BotCommand("orders", "Orders waiting for approval"),
                 BotCommand("status", "Order status: /status ORDER_ID"),
-                BotCommand("approval", "Final decision: /approval ORDER_ID"),
+                BotCommand("approval", "Auto Approval ON/OFF, or /approval ORDER_ID"),
+                BotCommand("retry", "Deliver waiting orders again"),
                 BotCommand("stats", "Sales dashboard"),
                 BotCommand("users", "How many users"),
                 BotCommand("broadcast", "Message all users"),
@@ -142,6 +146,12 @@ def main() -> None:
     application.add_handler(MessageHandler(
         private & filters.CaptionRegex(broadcast.CAPTION_CMD) & ~filters.TEXT, broadcast.broadcast_caption_handler))
 
+    application.add_handler(CommandHandler("retry", admin.retry_command, filters=private))
+
+    # ── Join requests (auto approval) + bot promoted / demoted ──────────
+    application.add_handler(ChatJoinRequestHandler(join.join_request))
+    application.add_handler(ChatMemberHandler(join.my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
+
     # ── Callback buttons ────────────────────────────────────────────────
     # Navigation (old Browse / platform / category buttons also open the product list)
     application.add_handler(CallbackQueryHandler(start.main_menu_callback,
@@ -188,6 +198,11 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(coupon_h.remove_no_callback, pattern=r"^cdn_[A-Za-z0-9]+$"))
     application.add_handler(CallbackQueryHandler(broadcast.broadcast_confirm_callback, pattern=r"^bcy_[a-f0-9]+$"))
     application.add_handler(CallbackQueryHandler(broadcast.broadcast_cancel_callback, pattern=r"^bcn_[a-f0-9]+$"))
+
+    # Auto Approval ON / OFF and channel reward YES / NO
+    application.add_handler(CallbackQueryHandler(join.toggle_callback, pattern=r"^aap_(on|off)$"))
+    application.add_handler(CallbackQueryHandler(reward.yes_callback, pattern=r"^jry_\d+_-\d+$"))
+    application.add_handler(CallbackQueryHandler(reward.no_callback, pattern=r"^jrn_\d+_-\d+$"))
 
     # Anything else = a button from a very old message
     application.add_handler(CallbackQueryHandler(start.expired_callback))

@@ -314,7 +314,8 @@ async def claim_available_key(product_id: int, order_id: int) -> Optional[Dict[s
 
 async def add_digital_key(product_id: int, key_value: str, key_type: str = "text",
                           file_id: Optional[str] = None, caption: Optional[str] = None,
-                          file_name: Optional[str] = None) -> int:
+                          file_name: Optional[str] = None,
+                          extra: Optional[Dict[str, Any]] = None) -> int:
     """
     Save ONE key (unlimited use). key_type = text / photo / video / document / audio /
     voice / animation / video_note / sticker.  For text keys `key_value` is the full text
@@ -328,6 +329,7 @@ async def add_digital_key(product_id: int, key_value: str, key_type: str = "text
         "key_type": key_type, "file_id": file_id, "caption": caption, "file_name": file_name,
         "is_sold": False, "order_id": None, "sold_count": 0,
         "added_at": _now(), "sold_at": None,
+        **(extra or {}),          # channel / group rewards: chat_id, chat_title, chat_type
     })
     return new_id
 
@@ -424,11 +426,14 @@ async def ensure_items(order: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def set_item_key(order_code: str, index: int, key_value: str,
-                       media: Optional[Dict[str, Any]] = None) -> None:
+                       media: Optional[Dict[str, Any]] = None,
+                       reward_chat: Optional[Dict[str, Any]] = None) -> None:
     db = await get_db()
     fields: Dict[str, Any] = {f"items.{index}.key": key_value, "updated_at": _now()}
     if media:
         fields[f"items.{index}.key_media"] = media
+    if reward_chat:
+        fields[f"items.{index}.reward_chat"] = reward_chat
     await db.orders.update_one({"order_code": order_code}, {"$set": fields})
 
 
@@ -549,6 +554,23 @@ async def get_waiting_key_orders(product_id: int) -> List[Dict[str, Any]]:
         ]}, _NO_OID
     ).sort("id", ASCENDING)
     return await cursor.to_list(length=None)
+
+
+async def get_all_waiting_orders() -> List[Dict[str, Any]]:
+    """Every APPROVED order that is not fully delivered yet (used by /retry)."""
+    db = await get_db()
+    cursor = db.orders.find({"status": "APPROVED"}, _NO_OID).sort("id", ASCENDING)
+    return await cursor.to_list(length=None)
+
+
+async def get_reward_products_for_chat(chat_id: int) -> List[int]:
+    """Active products whose reward is a join link of this channel / group."""
+    db = await get_db()
+    keys = await db.digital_keys.find(
+        {"key_type": "chat", "chat_id": chat_id, "is_sold": False}, _NO_OID
+    ).to_list(length=None)
+    active = {p["id"] for p in await get_active_products()}
+    return [k["product_id"] for k in keys if k["product_id"] in active]
 
 
 async def count_open_orders_for_product(product_id: int) -> int:

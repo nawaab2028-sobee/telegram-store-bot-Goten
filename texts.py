@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 from config import CURRENCY_SYMBOL, SUPPORT_USERNAME
 import plans as plans_mod
+import rewards
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -176,6 +177,20 @@ def short_key(key, n: int = 300) -> str:
     return key if len(key) <= n else key[:n] + "… (truncated)"
 
 
+def join_reward_lines(item: dict) -> list:
+    """Buyer message for a channel / group reward (shown only AFTER payment)."""
+    chat = item["reward_chat"]
+    kind = rewards.kind_word(chat.get("type"))
+    return [
+        f"📌 {kind}: <b>{esc(chat.get('title'))}</b>",
+        "🔐 <b>Only ONE can join — please use it.</b>",
+        "♾ <b>NO EXPIRY time</b>, but limited to one user.",
+        "",
+        f"Here is your {kind} link 👇",
+        esc(item.get("key")),
+    ]
+
+
 def items_lines(order: dict, with_keys: bool = False, only_with_keys: bool = False) -> list:
     """
     Product lines (HTML).  One product :  Product Name: X / Product id: Y
@@ -190,7 +205,9 @@ def items_lines(order: dict, with_keys: bool = False, only_with_keys: bool = Fal
         prefix = f"{plans_mod.ordinal(i)}-" if multi else ""
         lines.append(f"{prefix}Product Name: <b>{esc(it.get('product_name'))}</b>")
         lines.append(f"{prefix}Product id: <code>{esc(it.get('product_code') or it.get('product_id'))}</code>")
-        if with_keys and it.get("key"):
+        if with_keys and it.get("key") and it.get("reward_chat"):
+            lines.append("\n".join(join_reward_lines(it)))
+        elif with_keys and it.get("key"):
             lines.append("🔑 <b>Here is Your reward:</b>")
             for piece in key_chunks(it["key"]):
                 lines.append(f"<code>{piece}</code>")
@@ -372,6 +389,15 @@ def delivered_messages(order: dict, source: str, reapproved: bool = False,
     head = _delivery_head(order, source, reapproved)
 
     # ── single product: the classic message
+    if len(items) == 1 and items[0].get("reward_chat"):
+        return ["\n".join([
+            head, "",
+            "📬 <b>Order Delivered!</b>",
+            f"🆔 Order ID: <code>{esc(order['order_code'])}</code>",
+            f"📦 Product: <b>{esc(items[0].get('product_name'))}</b>",
+            "",
+            *join_reward_lines(items[0]),
+        ])]
     if len(items) == 1:
         pieces = key_chunks(items[0].get("key"))
         top = (
@@ -398,6 +424,12 @@ def delivered_messages(order: dict, source: str, reapproved: bool = False,
         if not it.get("key"):
             continue
         if only_indexes is not None and (i - 1) not in only_indexes:
+            continue
+        if it.get("reward_chat"):
+            blocks.append("\n".join([
+                f"{plans_mod.ordinal(i)}-Product Name: <b>{esc(it.get('product_name'))}</b>",
+                *join_reward_lines(it),
+            ]) + "\n")
             continue
         pieces = key_chunks(it["key"])
         blocks.append(
@@ -538,6 +570,8 @@ def admin_help_text() -> str:
         "\n"
         "<b>📦 Orders</b>\n"
         "• <code>/status ORDER_ID</code> — see if an order is pending / approved / rejected\n"
+        "• <code>/approval</code> — turn join-request Auto Approval ON / OFF\n"
+        "• <code>/retry</code> or <code>/retry ORDER_ID</code> — deliver waiting orders again\n"
         "• <code>/approval ORDER_ID</code> — final decision on a PENDING or REJECTED order "
         "(asks confirmation, works only once)\n"
         "• <code>/orders</code> — list orders waiting for manual approval\n"
@@ -548,6 +582,8 @@ def admin_help_text() -> str:
         "• <code>/Addproduct Name | Price</code> — add a product (ID is auto-generated, it appears at the TOP of the list)\n"
         "   Example: <code>/Addproduct King Mod — 3 Day | 450</code>\n"
         "• <code>/addkeys PRODUCT_ID</code> — then send the key — text (long / blank lines OK), photo, video, file, audio… ONE message. The key is <b>unlimited</b>: any number of customers can buy it until you /RemoveProduct\n"
+        "• Channel / group reward: after <code>/addkeys</code> send <code>JOIN: -1001234567890</code> "
+        "(I must be admin there with <b>Invite Users via Link</b>) — each buyer gets a one-person link\n"
         "• <code>/RemoveProduct PRODUCT_ID</code> — remove a product (asks Yes/No)\n"
         "• <code>/Setprice PRODUCT_ID 99</code> — change price\n"
         "• <code>/Rename PRODUCT_ID New Name</code> — change name\n"
