@@ -556,6 +556,40 @@ async def get_waiting_key_orders(product_id: int) -> List[Dict[str, Any]]:
     return await cursor.to_list(length=None)
 
 
+# ── Personal join links (which buyer may use which link) ─────────────────────
+
+async def add_join_link(link: str, chat_id: int, user_id: int, order_code: str) -> None:
+    db = await get_db()
+    await db.join_links.insert_one({
+        "_id": link, "chat_id": chat_id, "user_id": user_id,
+        "order_code": order_code, "used": False, "created_at": _now(),
+    })
+
+
+async def get_join_link(link: str) -> Optional[Dict[str, Any]]:
+    db = await get_db()
+    return await db.join_links.find_one({"_id": link})
+
+
+async def get_open_join_links(chat_id: int, user_id: int) -> List[Dict[str, Any]]:
+    db = await get_db()
+    cursor = db.join_links.find({"chat_id": chat_id, "user_id": user_id, "used": False})
+    return await cursor.to_list(length=None)
+
+
+async def mark_join_link_used(link: str) -> None:
+    db = await get_db()
+    await db.join_links.update_one({"_id": link}, {"$set": {"used": True, "used_at": _now()}})
+
+
+async def get_orders_with_join_rewards() -> List[Dict[str, Any]]:
+    db = await get_db()
+    cursor = db.orders.find(
+        {"status": {"$in": ["APPROVED", "DELIVERED"]}, "items.reward_chat": {"$exists": True}}, _NO_OID
+    )
+    return await cursor.to_list(length=None)
+
+
 async def get_all_waiting_orders() -> List[Dict[str, Any]]:
     """Every APPROVED order that is not fully delivered yet (used by /retry)."""
     db = await get_db()

@@ -79,6 +79,7 @@ async def init_db() -> None:
         partialFilterExpression={"code": {"$type": "string"}},
     )
     await db.orders.create_index([("utr", ASCENDING)])
+    await db.join_links.create_index([("chat_id", ASCENDING), ("user_id", ASCENDING)])
 
 
 async def _unique_code(coll, field: str, gen) -> str:

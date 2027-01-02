@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import re
@@ -60,6 +61,8 @@ async def post_init(application: Application) -> None:
     await seed_data()
     await migrate_data()
     await userstore.init()          # users: MongoDB + users_backup.json
+    # close links of the previous version (they skipped approval); runs in the background
+    application.bot_data["upgrade_task"] = asyncio.create_task(join.upgrade_old_links(application.bot))
     logger.info("Database initialized.")
     logger.info("Admin chat ID: %s | Auto-verify: %s", ADMIN_CHAT_ID, verifier.is_enabled())
 
@@ -151,6 +154,7 @@ def main() -> None:
     # ── Join requests (auto approval) + bot promoted / demoted ──────────
     application.add_handler(ChatJoinRequestHandler(join.join_request))
     application.add_handler(ChatMemberHandler(join.my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
+    application.add_handler(ChatMemberHandler(join.member_joined, ChatMemberHandler.CHAT_MEMBER))
 
     # ── Callback buttons ────────────────────────────────────────────────
     # Navigation (old Browse / platform / category buttons also open the product list)
@@ -203,6 +207,8 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(join.toggle_callback, pattern=r"^aap_(on|off)$"))
     application.add_handler(CallbackQueryHandler(reward.yes_callback, pattern=r"^jry_\d+_-\d+$"))
     application.add_handler(CallbackQueryHandler(reward.no_callback, pattern=r"^jrn_\d+_-\d+$"))
+
+    application.add_handler(CallbackQueryHandler(join.request_decision_callback, pattern=r"^jq[ad]_-\d+_\d+$"))
 
     # Anything else = a button from a very old message
     application.add_handler(CallbackQueryHandler(start.expired_callback))

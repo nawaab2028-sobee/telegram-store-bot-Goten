@@ -185,6 +185,7 @@ def join_reward_lines(item: dict) -> list:
         f"📌 {kind}: <b>{esc(chat.get('title'))}</b>",
         "🔐 <b>Only ONE can join — please use it.</b>",
         "♾ <b>NO EXPIRY time</b>, but limited to one user.",
+        "👤 Open it with <b>this same Telegram account</b> and tap <b>Request to Join</b>.",
         "",
         f"Here is your {kind} link 👇",
         esc(item.get("key")),
@@ -583,7 +584,7 @@ def admin_help_text() -> str:
         "   Example: <code>/Addproduct King Mod — 3 Day | 450</code>\n"
         "• <code>/addkeys PRODUCT_ID</code> — then send the key — text (long / blank lines OK), photo, video, file, audio… ONE message. The key is <b>unlimited</b>: any number of customers can buy it until you /RemoveProduct\n"
         "• Channel / group reward: after <code>/addkeys</code> send <code>JOIN: -1001234567890</code> "
-        "(I must be admin there with <b>Invite Users via Link</b>) — each buyer gets a one-person link\n"
+        "(I must be admin there with <b>Invite Users via Link</b>) — each buyer gets a personal approval link (only he can join; follows /approval ON/OFF)\n"
         "• <code>/RemoveProduct PRODUCT_ID</code> — remove a product (asks Yes/No)\n"
         "• <code>/Setprice PRODUCT_ID 99</code> — change price\n"
         "• <code>/Rename PRODUCT_ID New Name</code> — change name\n"

@@ -1,9 +1,11 @@
 """
 Channel / Group rewards: the "JOIN: -100..." keyword, admin-rights check and
-one-person invite links.
+personal approval links.
 
-A link is created with member_limit=1 and NO expire_date, so Telegram itself
-closes it after exactly one person has joined.
+Telegram does not allow member_limit together with join approval, and a
+member_limit link skips approval completely. So every link is an APPROVAL link
+(creates_join_request=True, no expiry). The bot makes it one-user: only the
+buyer can be approved, and the link is revoked as soon as he joins.
 """
 
 import asyncio
@@ -33,6 +35,15 @@ def is_join_command(text: str) -> bool:
 def parse_chat_id(text: str) -> Optional[int]:
     match = _FULL.fullmatch(text or "")
     return int(match.group(1)) if match else None
+
+
+async def revoke_link(bot, chat_id: int, link: str) -> bool:
+    try:
+        await bot.revoke_chat_invite_link(chat_id=chat_id, invite_link=link)
+        return True
+    except TelegramError as exc:
+        logger.warning("Could not revoke a link of chat %s: %s", chat_id, exc)
+        return False
 
 
 def kind_word(chat_type: str) -> str:
@@ -76,7 +87,7 @@ async def create_one_time_link(bot, chat_id: int, order_code: str) -> Tuple[Opti
     for _ in range(3):
         try:
             link = await bot.create_chat_invite_link(
-                chat_id=chat_id, member_limit=1, name=f"Order {order_code}"[:32])
+                chat_id=chat_id, creates_join_request=True, name=f"Order {order_code}"[:32])
             return link.invite_link, ""
         except RetryAfter as exc:
             wait = _seconds(exc.retry_after)
