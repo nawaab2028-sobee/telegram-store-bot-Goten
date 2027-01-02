@@ -145,7 +145,10 @@ async def _deliver_locked(bot, order: Dict[str, Any], source: str, reapproved: b
             if not link:
                 failed.append((it.get("product_name"), key["chat_id"], error))
                 continue
-            chat = {"chat_id": key["chat_id"], "title": key.get("chat_title"), "type": key.get("chat_type")}
+            # remember the buyer BEFORE he gets the link
+            await models.add_join_link(link, key["chat_id"], order["user_id"], order["order_code"])
+            chat = {"chat_id": key["chat_id"], "title": key.get("chat_title"),
+                    "type": key.get("chat_type"), "approval": True}
             await models.set_item_key(order["order_code"], i, link, reward_chat=chat)
             it["key"], it["reward_chat"] = link, chat
             delivered_now.append(i)

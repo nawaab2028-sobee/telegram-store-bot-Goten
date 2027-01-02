@@ -2,7 +2,7 @@
 Owner flow for channel / group rewards:
 
     /addkeys PRODUCT_ID  ->  JOIN: -100xxxxxxxxxx  ->  bot checks the chat  ->  YES / NO
-        YES = every buyer gets a personal one-person join link
+        YES = every buyer gets a personal approval link that only he can use
         NO  = the owner sends a simple text reward instead
 """
 
@@ -61,7 +61,7 @@ async def handle_join(update: Update, context: ContextTypes.DEFAULT_TYPE, produc
         "🤖 Bot is admin: ✅\n"
         f"📦 Product: <b>{texts.esc(product['name'] if product else product_id)}</b>\n\n"
         f"Do you want a <b>one-time join link</b> reward for this {kind.lower()}?\n"
-        "<b>YES</b> — every buyer gets a personal link that only ONE person can use (no expiry).\n"
+        "<b>YES</b> — every buyer gets a personal approval link: only that ONE buyer can join (no expiry).\n"
         "<b>NO</b> — use a simple text reward instead.",
         parse_mode="HTML", reply_markup=markup)
 
@@ -113,7 +113,8 @@ async def yes_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         query,
         f"✅ <b>Reward saved for {texts.esc(product['name'])}</b>\n\n"
         f"{rewards.kind_word(info['type'])}: <b>{texts.esc(info['title'])}</b>\n"
-        "Each buyer now gets a personal one-person join link.\n"
+        "Each buyer now gets a personal approval link for one user.\n"
+        "Auto Approval ON = I accept him instantly. OFF = you accept him.\n"
         "♾ Unlimited buyers, until you /RemoveProduct.")
     delivered = await delivery.deliver_waiting_orders(context.bot, product_id)
     if delivered:
