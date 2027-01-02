@@ -582,6 +582,22 @@ async def mark_join_link_used(link: str) -> None:
     await db.join_links.update_one({"_id": link}, {"$set": {"used": True, "used_at": _now()}})
 
 
+async def save_join_request(chat_id: int, user_id: int, title: str, chat_type: str) -> None:
+    """A request left pending (Auto Approval OFF): remember it to tell the user when approved."""
+    db = await get_db()
+    await db.join_requests.update_one(
+        {"_id": f"{chat_id}:{user_id}"},
+        {"$set": {"title": title, "type": chat_type, "at": _now()}},
+        upsert=True,
+    )
+
+
+async def pop_join_request(chat_id: int, user_id: int) -> Optional[Dict[str, Any]]:
+    """Atomic take-and-remove, so the success message can never be sent twice."""
+    db = await get_db()
+    return await db.join_requests.find_one_and_delete({"_id": f"{chat_id}:{user_id}"})
+
+
 async def get_orders_with_join_rewards() -> List[Dict[str, Any]]:
     db = await get_db()
     cursor = db.orders.find(
