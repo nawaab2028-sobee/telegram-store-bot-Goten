@@ -13,10 +13,11 @@ import config
 import models
 import plans as plans_mod
 import qrtools
+import rewards
 import texts
 import verifier
 from config import ADMIN_CHAT_ID
-from handlers import delivery
+from handlers import delivery, join, reward
 from handlers.ui import btn
 
 logger = logging.getLogger(__name__)
@@ -137,6 +138,7 @@ def _delivery_tail(res: dict, with_sendkey: bool = False) -> str:
     base = (f"⚠️ Delivered {got}/{total} product(s) — the rest have no stock. "
             if got else "⚠️ No keys in stock. ")
     base += "Add keys with /addkeys (waiting orders are delivered automatically)"
+    base += ". For a channel/group reward, check my admin rights and send /retry"
     return base + (" or use /sendkey." if with_sendkey else ".")
 
 
@@ -212,12 +214,15 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def approval_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """/approval ORDER_ID — ask for confirmation, then the decision is FINAL."""
+    """
+    /approval            -> Auto Approval ON / OFF panel
+    /approval ORDER_ID   -> ask for confirmation, then the decision is FINAL
+    Only the owner gets a response.
+    """
     if not _is_admin(update):
-        await _deny(update)
         return
     if not context.args:
-        await update.message.reply_text("ℹ️ <b>Usage:</b> <code>/approval ORDER_ID</code>", parse_mode="HTML")
+        await join.show_panel(update)
         return
 
     order = await models.get_order_by_ref(context.args[0])
@@ -430,6 +435,29 @@ async def sendkey_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 # Products
 # ═════════════════════════════════════════════════════════════════════════════
 
+async def retry_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/retry [ORDER_ID] — try again to deliver APPROVED orders that are still waiting."""
+    if not _is_admin(update):
+        await _deny(update)
+        return
+    if context.args:
+        order = await models.get_order_by_ref(context.args[0])
+        orders = [order] if order and order["status"] == "APPROVED" else []
+    else:
+        orders = await models.get_all_waiting_orders()
+    if not orders:
+        await update.message.reply_text("✅ No approved order is waiting for delivery.")
+        return
+    complete = 0
+    for order in orders:
+        if await delivery._deliver_key_to_order(
+                context.bot, order, order.get("approval_source") or "owner"):
+            complete += 1
+    await update.message.reply_text(
+        f"🔁 Checked <b>{len(orders)}</b> order(s): <b>{complete}</b> fully delivered, "
+        f"<b>{len(orders) - complete}</b> still waiting.", parse_mode="HTML")
+
+
 async def addproduct_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/Addproduct Name | Price [| Description]  — the bot generates the product ID."""
     if not _is_admin(update):
@@ -481,6 +509,7 @@ async def _create_product(update: Update, name: str, price: float, description: 
         "📌 Position: top of the product list\n"
         "\n"
         f"Next: add keys with <code>/addkeys {product['code']}</code>\n"
+        "For a channel/group reward, send <code>JOIN: -100…</code> after that command.\n"
         "<i>(The product shows 🔴 until it has at least one key.)</i>",
         parse_mode="HTML")
 
@@ -613,6 +642,7 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await update.message.reply_text(
             "ℹ️ <b>Usage:</b> <code>/addkeys PRODUCT_ID</code>\n"
             "Then send the key: text (long text / blank lines OK), photo, video, file, audio…\n"
+            "Or send <code>JOIN: -1001234567890</code> for a channel/group reward.\n"
             "The key is <b>unlimited</b> — every customer who buys the product gets it.",
             parse_mode="HTML")
         return
@@ -632,11 +662,20 @@ async def addkeys_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     context.user_data.pop("adding_product", None)
+    context.user_data.pop("join_choice", None)
     context.user_data["adding_keys_product"] = product["id"]
+
+    # one-line form: /addkeys PRODUCT_ID JOIN: -100...
+    parts = _raw_args(update).split(None, 1)
+    if len(parts) > 1 and rewards.is_join_command(parts[1]):
+        await reward.handle_join(update, context, product["id"], parts[1])
+        return
+
     await update.message.reply_text(
         f"📝 <b>Add key for:</b> {texts.esc(product['name'])}\n"
         "\nSend the key now — <b>text, photo, video, file, audio…</b> (one message). "
-        "It will be sent to EVERY customer who buys this product. (/cancel to stop)",
+        "It will be sent to EVERY customer who buys this product. (/cancel to stop)\n\n"
+        "📢 <b>Channel/Group reward?</b> Send: <code>JOIN: -1001234567890</code>",
         parse_mode="HTML")
 
 
@@ -674,6 +713,9 @@ async def admin_media_state(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     product_id = context.user_data.get("adding_keys_product")
     if not product_id:
         return False
+    if context.user_data.get("join_choice"):
+        await update.message.reply_text("👆 Please tap YES or NO first (or /cancel).")
+        return True
     m = update.message
     key_type, file_id, file_name = None, None, None
     if m.photo:
@@ -716,6 +758,12 @@ async def admin_text_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if not key_text:
             await update.message.reply_text("⚠️ No key found. Send your key (text / photo / video / file).")
             return True
+        if rewards.is_join_command(key_text):
+            await reward.handle_join(update, context, product_id, key_text)
+            return True
+        if ud.get("join_choice"):
+            await update.message.reply_text("👆 Please tap YES or NO first (or /cancel).")
+            return True
         await _finish_add_key(update, context, product_id, "text", key_text)
         return True
 
@@ -730,6 +778,12 @@ async def admin_text_state(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await _create_product(update, pending["name"], price, pending.get("description", ""))
         return True
 
+    if rewards.is_join_command(text):
+        await update.message.reply_text(
+            "ℹ️ First send <code>/addkeys PRODUCT_ID</code>, then send the <code>JOIN:</code> line.",
+            parse_mode="HTML")
+        return True
+
     return False
 
 
@@ -738,6 +792,7 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
     had = context.user_data.pop("adding_keys_product", None) or context.user_data.pop("adding_product", None)
     context.user_data.pop("adding_product", None)
+    context.user_data.pop("join_choice", None)
     await update.message.reply_text("↩️ Cancelled." if had else "Nothing to cancel.")
 
 

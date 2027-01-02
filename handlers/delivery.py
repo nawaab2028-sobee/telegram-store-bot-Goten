@@ -5,6 +5,7 @@ Every state change goes through models.transition_order() (atomic), so an order
 can never be approved twice and two orders can never get the same key.
 """
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Optional
@@ -13,11 +14,15 @@ from telegram.error import TelegramError
 
 import models
 import plans as plans_mod
+import rewards
 import texts
-from handlers.ui import btn
+from config import ADMIN_CHAT_ID
+from handlers.ui import btn, url_btn
 from telegram import InlineKeyboardMarkup
 
 logger = logging.getLogger(__name__)
+
+_order_locks: Dict[str, asyncio.Lock] = {}    # one delivery per order at a time (never 2 links)
 
 
 def _now():
@@ -26,6 +31,21 @@ def _now():
 
 def _menu_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[btn("🏠 Main Menu", "menu_main")]])
+
+
+def join_rows(order: Dict[str, Any], only_indexes=None) -> list:
+    """URL buttons for the delivered channel / group links of an order."""
+    items = plans_mod.order_items(order)
+    rows = []
+    for i, it in enumerate(items):
+        chat = it.get("reward_chat")
+        if not chat or not it.get("key") or (only_indexes is not None and i not in only_indexes):
+            continue
+        label = f"🚀 Join {rewards.kind_word(chat.get('type'))}"
+        if len(items) > 1:
+            label += f" — {chat.get('title') or it.get('product_name')}"[:45]
+        rows.append([url_btn(label, it["key"], "success")])
+    return rows[:50]          # Telegram allows 100 buttons
 
 
 async def safe_send(bot, chat_id: int, text: str, **kwargs) -> bool:
@@ -102,15 +122,34 @@ async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
     atomically from stock). Products without stock stay waiting.
     Returns True when the WHOLE order is delivered.
     """
+    async with _order_locks.setdefault(order["order_code"], asyncio.Lock()):
+        return await _deliver_locked(bot, order, source, reapproved)
+
+
+async def _deliver_locked(bot, order: Dict[str, Any], source: str, reapproved: bool) -> bool:
+    order = await models.get_order_by_code(order["order_code"]) or order    # fresh copy
+    if order["status"] != "APPROVED":
+        return order["status"] == "DELIVERED"
     order = await models.ensure_items(order)
     items = order["items"]
     delivered_now = []
+    failed = []             # (product name, chat id, error) of links that could not be created
     for i, it in enumerate(items):
         if it.get("key"):
             continue
         key = await models.claim_available_key(it["product_id"], order["id"])
         if not key:
             continue            # no stock for this product right now
+        if key.get("key_type") == rewards.KEY_TYPE:
+            link, error = await rewards.create_one_time_link(bot, key["chat_id"], order["order_code"])
+            if not link:
+                failed.append((it.get("product_name"), key["chat_id"], error))
+                continue
+            chat = {"chat_id": key["chat_id"], "title": key.get("chat_title"), "type": key.get("chat_type")}
+            await models.set_item_key(order["order_code"], i, link, reward_chat=chat)
+            it["key"], it["reward_chat"] = link, chat
+            delivered_now.append(i)
+            continue
         media = None
         if key.get("key_type") and key["key_type"] != "text" and key.get("file_id"):
             media = {"type": key["key_type"], "file_id": key["file_id"],
@@ -120,6 +159,17 @@ async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
         if media:
             it["key_media"] = media
         delivered_now.append(i)
+
+    if failed:
+        name, chat_id, error = failed[0]
+        await safe_send(
+            bot, ADMIN_CHAT_ID,
+            f"⚠️ <b>Join link not created</b> — order <code>{order['order_code']}</code>\n"
+            f"📦 {texts.esc(name)} • chat <code>{chat_id}</code>\n"
+            f"Error: <code>{texts.esc(error)}</code>\n"
+            f"({len(failed)} link(s) waiting)\n\n"
+            "Make me admin there with <b>Invite Users via Link</b>, then send "
+            f"<code>/retry {order['order_code']}</code>.")
 
     if not delivered_now:
         return False
@@ -131,10 +181,14 @@ async def _deliver_key_to_order(bot, order: Dict[str, Any], source: str,
     await models.update_order(order["order_code"], fields)
 
     fresh = await models.get_order_by_code(order["order_code"]) or order
+    has_media = any(items[i].get("key_media") for i in delivered_now)
+    rows = join_rows(fresh, delivered_now)
+    if not has_media:       # otherwise the Main Menu button goes under the media
+        rows.append([btn("🏠 Main Menu", "menu_main")])
     await send_messages(
         bot, order["user_id"],
         texts.delivered_messages(fresh, source, reapproved, only_indexes=delivered_now),
-        reply_markup=None if any(items[i].get("key_media") for i in delivered_now) else _menu_markup(),
+        reply_markup=InlineKeyboardMarkup(rows) if rows else None,
     )
     await send_order_media(bot, order["user_id"], {**fresh, "items": items}, only_indexes=delivered_now,
                            reply_markup=_menu_markup())

@@ -81,7 +81,16 @@ async def order_detail_callback(update: Update, context: ContextTypes.DEFAULT_TY
     extra_chunks = []
     items = plans_mod.order_items(order)
     delivered = [it for it in items if it.get("key")]
-    if status in ("DELIVERED", "APPROVED") and delivered and len(items) == 1:
+    join_buttons = []
+    if status in ("DELIVERED", "APPROVED") and delivered:
+        from handlers import delivery
+        join_buttons = delivery.join_rows(order)
+    if join_buttons:
+        back = InlineKeyboardMarkup(join_buttons + [[btn("🔙 Back to Orders", "myorders")]])
+
+    if status in ("DELIVERED", "APPROVED") and delivered and len(items) == 1 and items[0].get("reward_chat"):
+        text += "\n" + "\n".join(texts.join_reward_lines(items[0]))
+    elif status in ("DELIVERED", "APPROVED") and delivered and len(items) == 1:
         pieces = texts.key_chunks(delivered[0]["key"])
         text += (
             "\n━━━━━━━━━━━━━━━━━━\n"
@@ -104,7 +113,8 @@ async def order_detail_callback(update: Update, context: ContextTypes.DEFAULT_TY
     elif status == "PENDING":
         text += "\n⏳ <i>The owner is checking your payment. Please wait...</i>"
 
-    await query.edit_message_text(text, parse_mode="HTML", reply_markup=back if not extra_chunks else None)
+    await query.edit_message_text(text, parse_mode="HTML", reply_markup=back if not extra_chunks else None,
+                                  disable_web_page_preview=True)
     for i, chunk in enumerate(extra_chunks):
         await context.bot.send_message(
             query.message.chat_id, chunk, parse_mode="HTML",
